@@ -1,0 +1,1 @@
+This is a platform for people to contact essential plumbers,electricians and other service providers. Users may upload their issues and receive quotes from service providers and can significantly reduce time for fixing and the workers need not visit the workspace initially
