@@ -7,6 +7,11 @@ const ProviderPortal = ({ user, onLogout }) => {
   const [bids, setBids] = useState({});
   const [activeTab, setActiveTab] = useState('live');
   const socketRef = useRef(null);
+  const jobsRef = useRef([]);
+
+  useEffect(() => {
+    jobsRef.current = jobs;
+  }, [jobs]);
 
   const getTradeImage = (description) => {
     if (!description) return 'https://images.unsplash.com/photo-1581578731548-c64695cc6952?q=80&w=300&auto=format&fit=crop';
@@ -21,7 +26,20 @@ const ProviderPortal = ({ user, onLogout }) => {
     try {
       const response = await fetch(`http://localhost:8081/api/jobs?email=${encodeURIComponent(user.email)}`);
       const result = await response.json();
-      if (response.ok) setJobs(result.jobs || []);
+      if (response.ok) {
+        if (jobsRef.current.length > 0) {
+          result.jobs.forEach(newJob => {
+            const oldJob = jobsRef.current.find(j => j.id === newJob.id);
+            if (oldJob && oldJob.status === 'open' && newJob.status === 'accepted') {
+              const myBid = newJob.bids.find(b => b.provider_name === user.name);
+              if (myBid && myBid.status !== 'accepted') {
+                alert(`Notice: You lost the bid for "${newJob.description}". Another provider was selected.`);
+              }
+            }
+          });
+        }
+        setJobs(result.jobs || []);
+      }
     } catch (err) {
       console.error('Failed to fetch jobs', err);
     } finally {
@@ -105,12 +123,28 @@ const ProviderPortal = ({ user, onLogout }) => {
       await fetch('http://localhost:8081/api/jobs/' + jobId + '/provider-cancel', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({})
+        body: JSON.stringify({ provider_name: user.name })
       });
       fetchJobs();
     } catch (err) {
       console.error(err);
     }
+  };
+
+  const handleRequestPhotos = async (jobId) => {
+    try {
+      await fetch(`http://localhost:8081/api/jobs/${jobId}/request-photos`, {
+        method: 'POST'
+      });
+      alert('Requested more photos from the customer!');
+      fetchJobs();
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const handleGPS = () => {
+    alert('📍 Opening GPS Navigation to customer location...');
   };
 
   return (
@@ -122,9 +156,14 @@ const ProviderPortal = ({ user, onLogout }) => {
             Trades: <span style={{textTransform: 'capitalize'}}>{user.trades?.join(', ')}</span>
           </p>
         </div>
-        <button onClick={onLogout} className="btn btn-outline" style={{padding: '0.5rem 1rem', width: 'auto'}}>
-          Logout
-        </button>
+        <div style={{display: 'flex', gap: '1rem'}}>
+          <button onClick={fetchJobs} className="btn btn-refresh" style={{padding: '0.5rem 1rem', background: '#e5e7eb', color: 'black', width: 'auto'}}>
+            🔄 Refresh
+          </button>
+          <button onClick={onLogout} className="btn btn-outline" style={{padding: '0.5rem 1rem', width: 'auto'}}>
+            Logout
+          </button>
+        </div>
       </div>
 
       <div style={{width: '100%', height: '180px', borderRadius: '16px', overflow: 'hidden', marginBottom: '1.5rem', position: 'relative', boxShadow: '0 10px 25px rgba(0,0,0,0.1)'}}>
@@ -148,8 +187,8 @@ const ProviderPortal = ({ user, onLogout }) => {
         <>
           {jobs.filter(j => j.status === 'accepted' && j.bids?.find(b => b.provider_name === user.name)?.status === 'accepted').length > 0 && (
         <div className="mb-4">
-          <h2 style={{color: '#10b981'}}>✅ Assigned to You</h2>
-          {jobs.filter(j => j.status === 'accepted').map((job) => (
+          <h2 style={{color: '#10b981', textShadow: '0 2px 4px rgba(0,0,0,0.5)'}}>✅ Assigned to You</h2>
+          {jobs.filter(j => j.status === 'accepted' && j.bids?.find(b => b.provider_name === user.name)?.status === 'accepted').map((job) => (
             <div key={job.id} className="card" style={{borderLeft: '4px solid #10b981'}}>
               <div className="flex-between mb-4">
                 <div style={{display: 'flex', gap: '0.5rem'}}>
@@ -168,12 +207,20 @@ const ProviderPortal = ({ user, onLogout }) => {
                   <p style={{color: 'var(--text-muted)'}}>{job.description}</p>
                 </div>
               </div>
-              <div style={{display: 'flex', gap: '0.5rem'}}>
-                <button onClick={startAgoraCall} className="btn btn-success" style={{border: 'none', flex: 1}}>
-                  🎧 Call Customer Online
+              <div style={{display: 'flex', gap: '0.5rem', flexWrap: 'wrap'}}>
+                <button onClick={handleGPS} className="btn" style={{background: '#3b82f6', color: 'white', flex: 1, padding: '0.5rem', minWidth: '100px'}}>
+                  📍 GPS
                 </button>
-                <button onClick={() => handleCancelJob(job.id)} className="btn btn-outline" style={{width: 'auto', color: '#ef4444', borderColor: '#ef4444'}}>
+                <button onClick={startAgoraCall} className="btn btn-success" style={{border: 'none', flex: 2, padding: '0.5rem', minWidth: '140px'}}>
+                  🎧 Call Customer
+                </button>
+                <button onClick={() => handleCancelJob(job.id)} className="btn btn-outline" style={{width: 'auto', color: '#ef4444', borderColor: '#ef4444', padding: '0.5rem 1rem'}}>
                   Cancel
+                </button>
+              </div>
+              <div style={{marginTop: '0.75rem'}}>
+                <button onClick={() => handleRequestPhotos(job.id)} className="btn btn-outline" style={{width: '100%', fontSize: '0.85rem', padding: '0.4rem'}}>
+                  📸 Ask for More Photos
                 </button>
               </div>
             </div>
@@ -181,7 +228,7 @@ const ProviderPortal = ({ user, onLogout }) => {
         </div>
       )}
 
-      <h2>Live Auction Feed</h2>
+      <h2 style={{color: 'white', textShadow: '0 2px 4px rgba(0,0,0,0.5)'}}>Live Auction Feed</h2>
       {loading ? (
         <p>Loading jobs...</p>
       ) : jobs.filter(j => j.status === 'open').length > 0 ? (
@@ -206,7 +253,12 @@ const ProviderPortal = ({ user, onLogout }) => {
                 )}
                 
                 <h3 style={{fontSize: '1.25rem', marginBottom: '0.5rem'}}>{job.customer_name} needs help</h3>
-                <p style={{color: 'var(--text-muted)', marginBottom: '1.5rem'}}>{job.description}</p>
+                <p style={{color: 'var(--text-muted)', marginBottom: '1rem'}}>{job.description}</p>
+                <div style={{marginBottom: '1.5rem'}}>
+                  <button onClick={() => handleRequestPhotos(job.id)} className="btn btn-outline" style={{padding: '0.3rem 0.75rem', fontSize: '0.85rem', width: 'auto'}}>
+                    📸 Ask for More Photos
+                  </button>
+                </div>
                 
                 {!hasBid ? (
                   <div style={{display: 'flex', gap: '0.5rem'}}>

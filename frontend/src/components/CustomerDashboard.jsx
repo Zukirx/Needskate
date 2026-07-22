@@ -15,6 +15,7 @@ const CustomerDashboard = ({ user, onLogout }) => {
   const [complaintText, setComplaintText] = useState('');
   
   const [counterBids, setCounterBids] = useState({});
+  const [selectedFiles, setSelectedFiles] = useState([]);
 
   const fileInputRef = useRef(null);
   const socketRef = useRef(null);
@@ -87,10 +88,9 @@ const CustomerDashboard = ({ user, onLogout }) => {
     formData.append('description', customDesc || newJob.description);
     formData.append('mode', newJob.mode);
     
-    if (!customDesc && fileInputRef.current) {
-      const files = fileInputRef.current.files;
-      for (let i = 0; i < files.length; i++) {
-        formData.append('images', files[i]);
+    if (!customDesc && selectedFiles.length > 0) {
+      for (let i = 0; i < selectedFiles.length; i++) {
+        formData.append('images', selectedFiles[i]);
       }
     }
 
@@ -102,6 +102,7 @@ const CustomerDashboard = ({ user, onLogout }) => {
       if (response.ok) {
         setNewJob({ description: '', image: null, mode: 'auction' });
         setAiSuggestion('');
+        setSelectedFiles([]);
         if (fileInputRef.current) fileInputRef.current.value = '';
         setActiveTab('active');
         fetchJobs();
@@ -164,9 +165,33 @@ const CustomerDashboard = ({ user, onLogout }) => {
     }
   };
   
-  const handleRestartJob = (job) => {
-    // Repost the exact same description
-    handlePostJob(null, job.description);
+  const handleRestartJob = async (job) => {
+    try {
+      await fetch(`http://localhost:8081/api/jobs/${job.id}/reraise`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' }
+      });
+      fetchJobs();
+      setActiveTab('active');
+    } catch (err) {
+      console.error(err);
+    }
+  };
+  
+  const handleAddPhotos = async (e, jobId) => {
+    const files = Array.from(e.target.files);
+    if(files.length === 0) return;
+    const formData = new FormData();
+    files.forEach(f => formData.append('images', f));
+    try {
+      await fetch(`http://localhost:8081/api/jobs/${jobId}/add-photos`, {
+        method: 'POST',
+        body: formData
+      });
+      fetchJobs();
+    } catch (err) {
+      console.error(err);
+    }
   };
   
   const submitComplaint = async () => {
@@ -196,9 +221,14 @@ const CustomerDashboard = ({ user, onLogout }) => {
           <h1 style={{color: 'var(--primary)', marginBottom: '0.25rem'}}>Welcome back, {user.name}!</h1>
           <p className="form-label" style={{marginBottom: 0}}>Find the best local professionals instantly.</p>
         </div>
-        <button onClick={onLogout} className="btn btn-outline" style={{padding: '0.5rem 1rem', width: 'auto'}}>
-          Logout
-        </button>
+        <div style={{display: 'flex', gap: '1rem'}}>
+          <button onClick={fetchJobs} className="btn" style={{padding: '0.5rem 1rem', background: '#e5e7eb', color: 'black', width: 'auto'}}>
+            🔄 Refresh
+          </button>
+          <button onClick={onLogout} className="btn btn-outline" style={{padding: '0.5rem 1rem', width: 'auto'}}>
+            Logout
+          </button>
+        </div>
       </div>
 
       <div style={{width: '100%', height: '180px', borderRadius: '16px', overflow: 'hidden', marginBottom: '2rem', position: 'relative', boxShadow: '0 10px 25px rgba(0,0,0,0.1)'}}>
@@ -264,8 +294,35 @@ const CustomerDashboard = ({ user, onLogout }) => {
               </div>
 
               <div className="form-group">
-                <label className="form-label">Upload Picture (Optional)</label>
-                <input type="file" ref={fileInputRef} className="form-input mb-4" accept="image/*" multiple />
+                <label className="form-label">Upload Pictures (Optional)</label>
+                
+                {selectedFiles.length > 0 && (
+                  <div style={{display: 'flex', gap: '0.5rem', marginBottom: '1rem', overflowX: 'auto', paddingBottom: '0.5rem'}}>
+                    {selectedFiles.map((file, idx) => (
+                      <div key={idx} style={{position: 'relative'}}>
+                        <img src={URL.createObjectURL(file)} alt="Preview" style={{width: '80px', height: '80px', objectFit: 'cover', borderRadius: '12px', border: '2px solid var(--primary)'}} />
+                        <button type="button" onClick={() => setSelectedFiles(selectedFiles.filter((_, i) => i !== idx))} style={{position: 'absolute', top: -5, right: -5, background: 'red', color: 'white', border: 'none', borderRadius: '50%', width: '20px', height: '20px', cursor: 'pointer', fontSize: '10px'}}>✖</button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                
+                <div style={{display: 'flex', gap: '1rem'}}>
+                  <button type="button" className="btn btn-outline" style={{width: 'auto', padding: '0.5rem 1rem'}} onClick={() => fileInputRef.current.click()}>
+                    📸 {selectedFiles.length > 0 ? 'Add More Photos' : 'Choose Photos'}
+                  </button>
+                  <input 
+                    type="file" 
+                    ref={fileInputRef} 
+                    style={{display: 'none'}} 
+                    accept="image/*" 
+                    multiple 
+                    onChange={(e) => {
+                      const newFiles = Array.from(e.target.files);
+                      setSelectedFiles(prev => [...prev, ...newFiles]);
+                    }} 
+                  />
+                </div>
               </div>
 
               <div className="form-group mb-4">
@@ -292,7 +349,7 @@ const CustomerDashboard = ({ user, onLogout }) => {
             </form>
           </div>
 
-          <h2 style={{marginTop: '2rem'}}>Your Active Requests</h2>
+          <h2 style={{marginTop: '2rem', color: 'white', textShadow: '0 2px 4px rgba(0,0,0,0.5)'}}>Your Active Requests</h2>
           {loading ? (
             <p>Loading...</p>
           ) : jobs.length > 0 ? (
@@ -317,9 +374,20 @@ const CustomerDashboard = ({ user, onLogout }) => {
                     ) : (
                       <img src={getTradeImage(job.description)} alt="Issue" style={{width: '80px', height: '80px', borderRadius: '12px', objectFit: 'cover'}} />
                     )}
-                    <div>
+                    <div style={{flex: 1}}>
                       <h3 style={{fontSize: '1.25rem', marginBottom: '0.25rem'}}>You requested help</h3>
-                      <p style={{color: 'var(--text-muted)'}}>{job.description}</p>
+                      <p style={{color: 'var(--text-muted)', marginBottom: '1rem'}}>{job.description}</p>
+                      <div>
+                        {job.provider_requested_photos && (
+                          <div style={{color: '#d97706', fontSize: '0.85rem', fontWeight: 600, marginBottom: '0.5rem', animation: 'pulse 2s infinite'}}>
+                            ⚠️ A provider requested more photos!
+                          </div>
+                        )}
+                        <input type="file" multiple id={`add-photo-${job.id}`} style={{display: 'none'}} onChange={(e) => handleAddPhotos(e, job.id)} accept="image/*" />
+                        <label htmlFor={`add-photo-${job.id}`} className="btn btn-outline" style={{padding: '0.3rem 0.75rem', fontSize: '0.85rem', width: 'auto', cursor: 'pointer', display: 'inline-block'}}>
+                          📸 Add More Photos
+                        </label>
+                      </div>
                     </div>
                   </div>
 
@@ -385,7 +453,7 @@ const CustomerDashboard = ({ user, onLogout }) => {
 
       {activeTab === 'history' && (
         <>
-          <h2 style={{marginTop: '1rem'}}>Past Requests</h2>
+          <h2 style={{marginTop: '1rem', color: 'white', textShadow: '0 2px 4px rgba(0,0,0,0.5)'}}>Past Requests</h2>
           {historyJobs.length > 0 ? (
             <div>
               {historyJobs.map((job) => (

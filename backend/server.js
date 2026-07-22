@@ -49,7 +49,7 @@ const UserSchema = new mongoose.Schema({
 const User = mongoose.model('User', UserSchema);
 
 const JobSchema = new mongoose.Schema({
-  id: { type: String, default: uuidv4 },
+  id: { type: String, default: uuidv4, unique: true },
   customer_email: String,
   customer_name: String,
   description: String,
@@ -63,6 +63,8 @@ const JobSchema = new mongoose.Schema({
     counter_amount: Number,
     status: { type: String, default: 'pending' }
   }],
+  blacklisted_providers: { type: [String], default: [] },
+  provider_requested_photos: { type: Boolean, default: false },
   createdAt: { type: Date, default: Date.now }
 });
 const Job = mongoose.model('Job', JobSchema);
@@ -178,11 +180,13 @@ app.get('/api/jobs', async (req, res) => {
 
     if (user.role === 'provider') {
       // Find open jobs AND any jobs where this provider submitted a bid (to show history/win/loss)
+      // Exclude jobs where this provider is blacklisted (cancelled)
       const providerJobs = await Job.find({
         $or: [
           { status: 'open' },
           { 'bids.provider_name': user.name }
-        ]
+        ],
+        blacklisted_providers: { $ne: user.name }
       }).sort({ createdAt: -1 });
       return res.json({ status: 'success', jobs: providerJobs });
     } else {
@@ -223,12 +227,54 @@ app.post('/api/cancel-job', async (req, res) => {
 app.post('/api/jobs/:id/provider-cancel', async (req, res) => {
   try {
     const { id } = req.params;
+    const { provider_name } = req.body;
     const job = await Job.findOne({ id });
     if (job) {
       job.status = 'cancelled';
+      if (provider_name && !job.blacklisted_providers.includes(provider_name)) {
+        job.blacklisted_providers.push(provider_name);
+      }
       await job.save();
       io.emit('job_accepted', { jobId: job.id });
       return res.json({ status: 'success' });
+    }
+    res.status(404).json({ error: 'Job not found' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/jobs/:id/reraise', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const job = await Job.findOne({ id });
+    if (job) {
+      job.status = 'open';
+      job.bids = []; // Clear existing bids so new providers can bid
+      await job.save();
+      io.emit('new_job', job); // Alert providers about the re-raised job
+      return res.json({ status: 'success', job });
+    }
+    res.status(404).json({ error: 'Job not found' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/jobs/:id/add-photos', upload.array('images', 5), async (req, res) => {
+  try {
+    const { id } = req.params;
+    const job = await Job.findOne({ id });
+    if (job) {
+      if (req.files && req.files.length > 0) {
+        const newImages = req.files.map(f => `http://localhost:8081/uploads/${f.filename}`);
+        job.images = [...(job.images || []), ...newImages];
+        job.provider_requested_photos = false; // Reset the flag once photos are uploaded
+        await job.save();
+        io.emit('job_accepted', { jobId: job.id }); // Refresh clients
+        return res.json({ status: 'success', images: job.images });
+      }
+      return res.json({ status: 'success', message: 'No new photos uploaded' });
     }
     res.status(404).json({ error: 'Job not found' });
   } catch (err) {
@@ -369,6 +415,22 @@ app.post('/api/provider-cancel', async (req, res) => {
       job.status = 'cancelled';
       await job.save();
       io.emit('job_accepted', { jobId: job.id }); // Re-use event to tell clients to refresh
+      return res.json({ status: 'success' });
+    }
+    res.status(404).json({ error: 'Job not found' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/jobs/:id/request-photos', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const job = await Job.findOne({ id });
+    if (job) {
+      job.provider_requested_photos = true;
+      await job.save();
+      io.emit('job_accepted', { jobId: job.id }); // Use this generic event to trigger a refresh
       return res.json({ status: 'success' });
     }
     res.status(404).json({ error: 'Job not found' });

@@ -124,7 +124,7 @@ h1, h2, h3 {
 }
 
 .card {
-  background: rgba(255, 255, 255, 0.85);
+  background: rgba(255, 255, 255, 0.96);
   backdrop-filter: blur(12px);
   border-radius: 20px;
   padding: 1.5rem;
@@ -146,6 +146,12 @@ h1, h2, h3 {
 @keyframes slideUp {
   from { opacity: 0; transform: translateY(20px); }
   to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes pulse {
+  0% { opacity: 1; }
+  50% { opacity: 0.5; }
+  100% { opacity: 1; }
 }
 
 .animate-slide-up {
@@ -219,6 +225,7 @@ h1, h2, h3 {
   transition: all 0.3s ease;
   background: transparent;
   border: none;
+  text-align: center;
 }
 
 .tab:hover {
@@ -230,6 +237,16 @@ h1, h2, h3 {
   color: white;
   background: var(--primary);
   box-shadow: 0 4px 12px rgba(252, 128, 25, 0.3);
+}
+
+.btn-refresh {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  transition: all 0.3s ease;
+}
+.btn-refresh:active {
+  transform: rotate(180deg) scale(0.9);
 }
 
 /* Utilities */
