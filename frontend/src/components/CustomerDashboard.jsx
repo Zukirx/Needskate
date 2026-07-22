@@ -364,21 +364,23 @@ const CustomerDashboard = ({ user, onLogout }) => {
                   </div>
                   
                   <div style={{display: 'flex', gap: '1.5rem', marginBottom: '1.5rem'}}>
-                    {job.images && job.images.length > 0 ? (
-                      <div style={{display: 'flex', flexDirection: 'column', gap: '0.5rem', width: '80px'}}>
-                        <img src={job.images[0]} alt="Thumbnail" style={{width: '80px', height: '80px', borderRadius: '12px', objectFit: 'cover', border: '2px solid var(--primary-color)'}} />
-                        {job.images.length > 1 && (
-                          <div style={{fontSize: '0.75rem', color: 'var(--text-muted)', textAlign: 'center'}}>+{job.images.length - 1} more</div>
-                        )}
-                      </div>
-                    ) : (
-                      <img src={getTradeImage(job.description)} alt="Issue" style={{width: '80px', height: '80px', borderRadius: '12px', objectFit: 'cover'}} />
-                    )}
+                    <div style={{display: 'flex', gap: '0.5rem', overflowX: 'auto', maxWidth: '300px', paddingBottom: '0.5rem'}}>
+                      {job.images && job.images.length > 0 ? (
+                        job.images.map((img, idx) => (
+                          <img key={idx} src={img} alt="Thumbnail" style={{height: '80px', width: '80px', borderRadius: '12px', objectFit: 'cover', border: '2px solid var(--primary-color)', flexShrink: 0}} />
+                        ))
+                      ) : (
+                        <img src={getTradeImage(job.description)} alt="Issue" style={{height: '80px', width: '80px', borderRadius: '12px', objectFit: 'cover', flexShrink: 0}} />
+                      )}
+                      {job.extra_images && job.extra_images.map((img, idx) => (
+                        <img key={'extra'+idx} src={img} alt="Extra Thumbnail" style={{height: '80px', width: '80px', borderRadius: '12px', objectFit: 'cover', border: '2px solid #10b981', flexShrink: 0}} />
+                      ))}
+                    </div>
                     <div style={{flex: 1}}>
                       <h3 style={{fontSize: '1.25rem', marginBottom: '0.25rem'}}>You requested help</h3>
                       <p style={{color: 'var(--text-muted)', marginBottom: '1rem'}}>{job.description}</p>
                       <div>
-                        {job.provider_requested_photos && (
+                        {job.providers_requested_photos && job.providers_requested_photos.length > 0 && (
                           <div style={{color: '#d97706', fontSize: '0.85rem', fontWeight: 600, marginBottom: '0.5rem', animation: 'pulse 2s infinite'}}>
                             ⚠️ A provider requested more photos!
                           </div>

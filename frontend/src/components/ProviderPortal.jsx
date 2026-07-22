@@ -6,6 +6,7 @@ const ProviderPortal = ({ user, onLogout }) => {
   const [loading, setLoading] = useState(true);
   const [bids, setBids] = useState({});
   const [activeTab, setActiveTab] = useState('live');
+  const [selectedJob, setSelectedJob] = useState(null);
   const socketRef = useRef(null);
   const jobsRef = useRef([]);
 
@@ -134,7 +135,9 @@ const ProviderPortal = ({ user, onLogout }) => {
   const handleRequestPhotos = async (jobId) => {
     try {
       await fetch(`http://localhost:8081/api/jobs/${jobId}/request-photos`, {
-        method: 'POST'
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ provider_name: user.name })
       });
       alert('Requested more photos from the customer!');
       fetchJobs();
@@ -180,6 +183,7 @@ const ProviderPortal = ({ user, onLogout }) => {
 
       <div className="tabs mb-5">
         <button className={`tab ${activeTab === 'live' ? 'active' : ''}`} onClick={() => setActiveTab('live')}>Live Jobs</button>
+        <button className={`tab ${activeTab === 'lost' ? 'active' : ''}`} onClick={() => setActiveTab('lost')}>Lost Bids</button>
         <button className={`tab ${activeTab === 'history' ? 'active' : ''}`} onClick={() => setActiveTab('history')}>History</button>
       </div>
 
@@ -189,39 +193,23 @@ const ProviderPortal = ({ user, onLogout }) => {
         <div className="mb-4">
           <h2 style={{color: '#10b981', textShadow: '0 2px 4px rgba(0,0,0,0.5)'}}>✅ Assigned to You</h2>
           {jobs.filter(j => j.status === 'accepted' && j.bids?.find(b => b.provider_name === user.name)?.status === 'accepted').map((job) => (
-            <div key={job.id} className="card" style={{borderLeft: '4px solid #10b981'}}>
-              <div className="flex-between mb-4">
+            <div key={job.id} className="card" style={{borderLeft: '4px solid #10b981', cursor: 'pointer', transition: 'transform 0.2s'}} onClick={() => setSelectedJob(job)}>
+              <div className="flex-between mb-2">
                 <div style={{display: 'flex', gap: '0.5rem'}}>
-                  <span className="badge badge-green">✅ REQUEST ACCEPTED</span>
-                  <span className="badge badge-orange">📞 CALL PENDING</span>
+                  <span className="badge badge-green">✅ JOB ASSIGNED</span>
                 </div>
+                <span style={{color: '#10b981', fontWeight: 'bold'}}>View Details ➡️</span>
               </div>
-              <div style={{display: 'flex', gap: '1rem', marginBottom: '1rem'}}>
+              <div style={{display: 'flex', gap: '1rem'}}>
                 {job.images && job.images.length > 0 ? (
-                  <img src={job.images[0]} alt="Thumbnail" style={{width: '60px', height: '60px', borderRadius: '8px', objectFit: 'cover'}} />
+                  <img src={job.images[0]} alt="Thumbnail" style={{width: '50px', height: '50px', borderRadius: '8px', objectFit: 'cover'}} />
                 ) : (
-                  <img src={getTradeImage(job.description)} alt="Issue" style={{width: '60px', height: '60px', borderRadius: '8px', objectFit: 'cover'}} />
+                  <img src={getTradeImage(job.description)} alt="Issue" style={{width: '50px', height: '50px', borderRadius: '8px', objectFit: 'cover'}} />
                 )}
                 <div>
-                  <h3 style={{fontSize: '1.25rem', marginBottom: '0.25rem'}}>{job.customer_name} Needs Help</h3>
-                  <p style={{color: 'var(--text-muted)'}}>{job.description}</p>
+                  <h3 style={{fontSize: '1.1rem', margin: 0}}>{job.customer_name} Needs Help</h3>
+                  <p style={{color: 'var(--text-muted)', fontSize: '0.9rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '200px'}}>{job.description}</p>
                 </div>
-              </div>
-              <div style={{display: 'flex', gap: '0.5rem', flexWrap: 'wrap'}}>
-                <button onClick={handleGPS} className="btn" style={{background: '#3b82f6', color: 'white', flex: 1, padding: '0.5rem', minWidth: '100px'}}>
-                  📍 GPS
-                </button>
-                <button onClick={startAgoraCall} className="btn btn-success" style={{border: 'none', flex: 2, padding: '0.5rem', minWidth: '140px'}}>
-                  🎧 Call Customer
-                </button>
-                <button onClick={() => handleCancelJob(job.id)} className="btn btn-outline" style={{width: 'auto', color: '#ef4444', borderColor: '#ef4444', padding: '0.5rem 1rem'}}>
-                  Cancel
-                </button>
-              </div>
-              <div style={{marginTop: '0.75rem'}}>
-                <button onClick={() => handleRequestPhotos(job.id)} className="btn btn-outline" style={{width: '100%', fontSize: '0.85rem', padding: '0.4rem'}}>
-                  📸 Ask for More Photos
-                </button>
               </div>
             </div>
           ))}
@@ -246,19 +234,28 @@ const ProviderPortal = ({ user, onLogout }) => {
                   <span style={{fontSize: '0.875rem', color: 'var(--text-muted)'}}>Live</span>
                 </div>
                 
-                {job.images && job.images.length > 0 ? (
-                  <img src={job.images[0]} alt="Issue" className="card-image" />
-                ) : (
-                  <img src={getTradeImage(job.description)} alt="Issue" className="card-image" />
-                )}
+                <div style={{display: 'flex', gap: '0.5rem', overflowX: 'auto', paddingBottom: '0.5rem', marginBottom: '1rem'}}>
+                  {job.images && job.images.length > 0 ? (
+                    job.images.map((img, idx) => (
+                      <img key={idx} src={img} alt="Issue" style={{height: '150px', width: 'auto', borderRadius: '12px', objectFit: 'cover', flexShrink: 0}} />
+                    ))
+                  ) : (
+                    <img src={getTradeImage(job.description)} alt="Issue" style={{height: '150px', width: '100%', borderRadius: '12px', objectFit: 'cover'}} />
+                  )}
+                  {job.providers_requested_photos?.includes(user.name) && job.extra_images?.map((img, idx) => (
+                    <img key={'extra'+idx} src={img} alt="Extra Issue" style={{height: '150px', width: 'auto', borderRadius: '12px', objectFit: 'cover', flexShrink: 0, border: '2px solid #10b981'}} />
+                  ))}
+                </div>
                 
                 <h3 style={{fontSize: '1.25rem', marginBottom: '0.5rem'}}>{job.customer_name} needs help</h3>
                 <p style={{color: 'var(--text-muted)', marginBottom: '1rem'}}>{job.description}</p>
-                <div style={{marginBottom: '1.5rem'}}>
-                  <button onClick={() => handleRequestPhotos(job.id)} className="btn btn-outline" style={{padding: '0.3rem 0.75rem', fontSize: '0.85rem', width: 'auto'}}>
-                    📸 Ask for More Photos
-                  </button>
-                </div>
+                {!job.providers_requested_photos?.includes(user.name) && (
+                  <div style={{marginBottom: '1.5rem'}}>
+                    <button onClick={() => handleRequestPhotos(job.id)} className="btn btn-outline" style={{padding: '0.3rem 0.75rem', fontSize: '0.85rem', width: 'auto'}}>
+                      📸 Ask for More Photos
+                    </button>
+                  </div>
+                )}
                 
                 {!hasBid ? (
                   <div style={{display: 'flex', gap: '0.5rem'}}>
@@ -374,11 +371,19 @@ const ProviderPortal = ({ user, onLogout }) => {
             </div>
           )}
 
-          {jobs.filter(j => j.status === 'accepted' && j.bids?.find(b => b.provider_name === user.name)?.status !== 'accepted').length > 0 && (
-            <div className="mb-5">
-              <h2 style={{color: '#ef4444'}}>❌ Past Jobs (Lost)</h2>
+          {jobs.filter(j => j.status !== 'open' && j.status !== 'completed' && j.status !== 'cancelled').length === 0 && (
+            <p style={{color: 'white'}}>No history found.</p>
+          )}
+        </div>
+      )}
+
+      {activeTab === 'lost' && (
+        <div className="animate-slide-up">
+          <h2 style={{color: 'white', textShadow: '0 2px 4px rgba(0,0,0,0.5)', marginBottom: '1rem'}}>❌ Past Jobs (Lost)</h2>
+          {jobs.filter(j => j.status === 'accepted' && j.bids?.find(b => b.provider_name === user.name)?.status !== 'accepted').length > 0 ? (
+            <div>
               {jobs.filter(j => j.status === 'accepted' && j.bids?.find(b => b.provider_name === user.name)?.status !== 'accepted').map((job) => (
-                <div key={job.id} className="card" style={{opacity: 0.6, borderLeft: '4px solid #ef4444'}}>
+                <div key={job.id} className="card mb-4" style={{opacity: 0.8, borderLeft: '4px solid #ef4444'}}>
                   <div className="flex-between mb-2">
                     <span className="badge" style={{background: '#fee2e2', color: '#ef4444'}}>Customer Accepted Another Provider</span>
                   </div>
@@ -387,11 +392,53 @@ const ProviderPortal = ({ user, onLogout }) => {
                 </div>
               ))}
             </div>
+          ) : (
+            <p style={{color: 'white'}}>You have no lost bids.</p>
           )}
-          
-          {jobs.filter(j => j.status !== 'open' && j.status !== 'accepted' && j.status !== 'completed' && j.status !== 'cancelled').length === 0 && jobs.filter(j => j.status === 'accepted' && j.bids?.find(b => b.provider_name === user.name)?.status !== 'accepted').length === 0 && (
-            <p style={{color: 'var(--text-muted)'}}>No history found.</p>
-          )}
+        </div>
+      )}
+      {selectedJob && (
+        <div className="modal-overlay" onClick={() => setSelectedJob(null)}>
+          <div className="modal-content" onClick={e => e.stopPropagation()}>
+            <div className="flex-between mb-4">
+              <h2 style={{margin: 0}}>Job Details</h2>
+              <button onClick={() => setSelectedJob(null)} className="btn btn-outline" style={{padding: '0.25rem 0.5rem', width: 'auto', border: 'none', fontSize: '1.5rem'}}>×</button>
+            </div>
+            
+            <div style={{display: 'flex', gap: '0.5rem', overflowX: 'auto', paddingBottom: '0.5rem', marginBottom: '1rem'}}>
+              {selectedJob.images && selectedJob.images.length > 0 ? (
+                selectedJob.images.map((img, idx) => (
+                  <img key={idx} src={img} alt="Issue" style={{height: '200px', width: 'auto', borderRadius: '12px', objectFit: 'cover', flexShrink: 0}} />
+                ))
+              ) : (
+                <img src={getTradeImage(selectedJob.description)} alt="Issue" style={{height: '200px', width: '100%', borderRadius: '12px', objectFit: 'cover'}} />
+              )}
+              {selectedJob.extra_images && selectedJob.extra_images.map((img, idx) => (
+                <img key={'extra'+idx} src={img} alt="Extra Issue" style={{height: '200px', width: 'auto', borderRadius: '12px', objectFit: 'cover', flexShrink: 0, border: '2px solid #10b981'}} />
+              ))}
+            </div>
+
+            <h3 style={{fontSize: '1.25rem', marginBottom: '0.5rem'}}>{selectedJob.customer_name}</h3>
+            <p style={{color: 'var(--text-muted)', marginBottom: '1.5rem'}}>{selectedJob.description}</p>
+            
+            <div style={{display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '1rem'}}>
+              <button onClick={handleGPS} className="btn" style={{background: '#3b82f6', color: 'white', flex: 1, padding: '0.75rem'}}>
+                📍 Start GPS
+              </button>
+              <button onClick={startAgoraCall} className="btn btn-success" style={{border: 'none', flex: 1, padding: '0.75rem'}}>
+                🎧 Call Customer
+              </button>
+            </div>
+            
+            <div style={{display: 'flex', gap: '0.5rem'}}>
+              <button onClick={() => { handleRequestPhotos(selectedJob.id); setSelectedJob(null); }} className="btn btn-outline" style={{flex: 1}}>
+                📸 Request Photos
+              </button>
+              <button onClick={() => { handleCancelJob(selectedJob.id); setSelectedJob(null); }} className="btn btn-outline" style={{flex: 1, color: '#ef4444', borderColor: '#ef4444'}}>
+                ✖ Cancel Job
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

@@ -64,7 +64,8 @@ const JobSchema = new mongoose.Schema({
     status: { type: String, default: 'pending' }
   }],
   blacklisted_providers: { type: [String], default: [] },
-  provider_requested_photos: { type: Boolean, default: false },
+  providers_requested_photos: { type: [String], default: [] },
+  extra_images: [String],
   createdAt: { type: Date, default: Date.now }
 });
 const Job = mongoose.model('Job', JobSchema);
@@ -268,8 +269,8 @@ app.post('/api/jobs/:id/add-photos', upload.array('images', 5), async (req, res)
     if (job) {
       if (req.files && req.files.length > 0) {
         const newImages = req.files.map(f => `http://localhost:8081/uploads/${f.filename}`);
-        job.images = [...(job.images || []), ...newImages];
-        job.provider_requested_photos = false; // Reset the flag once photos are uploaded
+        job.extra_images = [...(job.extra_images || []), ...newImages];
+        job.providers_requested_photos = []; // Reset the array once photos are uploaded
         await job.save();
         io.emit('job_accepted', { jobId: job.id }); // Refresh clients
         return res.json({ status: 'success', images: job.images });
@@ -426,9 +427,12 @@ app.post('/api/provider-cancel', async (req, res) => {
 app.post('/api/jobs/:id/request-photos', async (req, res) => {
   try {
     const { id } = req.params;
+    const { provider_name } = req.body;
     const job = await Job.findOne({ id });
     if (job) {
-      job.provider_requested_photos = true;
+      if (provider_name && !job.providers_requested_photos.includes(provider_name)) {
+        job.providers_requested_photos.push(provider_name);
+      }
       await job.save();
       io.emit('job_accepted', { jobId: job.id }); // Use this generic event to trigger a refresh
       return res.json({ status: 'success' });
